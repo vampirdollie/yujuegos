@@ -2501,7 +2501,7 @@ async def unirmejuego(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if jugador["id"] == user_id:
             await update.message.reply_text(
                 f"🎲 ᛝ ya estás dentro de la partida.\n"
-                f"tu emoji es {jugador['emoji']}."
+                f"tu emoji es: {jugador['emoji']}"
             )
             return
 
@@ -2562,7 +2562,7 @@ async def unirmejuego(update: Update, context: ContextTypes.DEFAULT_TYPE):
         usuario = update.effective_user.full_name
 
     await update.message.reply_text(
-        f"{usuario} se ha unido con {emoji}.\n"
+        f"{usuario} se ha unido con: {emoji}\n"
         f"¡quedan {cupos_restantes} cupos!"
     )
 

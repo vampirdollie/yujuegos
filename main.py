@@ -3683,8 +3683,8 @@ async def yuruleta(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ruleta["participantes"] = []
 
         await update.message.reply_text(
-            "ᅟᅟᅟᅟ ⏔⏔⏔  ¡𝗵𝗲𝘆! ᛝ 𝗺𝗲𝗻𝘀𝗮𝗷𝗲  ⏔⏔⏔/n"
-            "               ─── 𝗱𝗲 : 𝗺𝗮𝗻𝘁𝗲𝗻𝗶𝗺𝗶𝗲𝗻𝘁𝗼 ───/n/n"
+            "⏔⏔⏔  ¡𝗵𝗲𝘆! ᛝ 𝗺𝗲𝗻𝘀𝗮𝗷𝗲  ⏔⏔⏔\n"
+            "─── 𝗱𝗲 : 𝗺𝗮𝗻𝘁𝗲𝗻𝗶𝗺𝗶𝗲𝗻𝘁𝗼 ───\n\n"
             "mi memoria se encuentra apagada, por favor, arroba a "
             "@vampirdollie y pídele que la active, de lo contrario "
             "ningún juego servirá. (‌‌⸝⸝´꒳`⸝⸝)‌‌"

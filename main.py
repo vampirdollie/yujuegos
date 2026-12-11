@@ -883,7 +883,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def cmds(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     texto = (
-        "‎⠀⠀𑁯ㅤ۪ㅤㅤֺㅤ𐐽𝆬𐐫࡛꧑݁︠︡ɑ𝗇d𖹭sㅤ𝅄ㅤ੭"
+        "‎⠀⠀𑁯ㅤ۪ㅤㅤֺㅤ𐐽𝆬𐐫࡛꧑݁︠︡ɑ𝗇d𖹭sㅤ𝅄ㅤ੭\n\n"
 
         "/yustart → bienvenida\n"
         "/yucmds → lista de comandos\n\n"

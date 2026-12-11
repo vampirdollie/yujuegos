@@ -3684,7 +3684,7 @@ async def yuruleta(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         await update.message.reply_text(
             " ⏔⏔⏔  ¡𝗵𝗲𝘆! ᛝ 𝗺𝗲𝗻𝘀𝗮𝗷𝗲  ⏔⏔⏔\n"
-            "─── 𝗱𝗲 : 𝗺𝗮𝗻𝘁𝗲𝗻𝗶𝗺𝗶𝗲𝗻𝘁𝗼 ───\n\n"
+            "  ── 𝗱𝗲 : 𝗺𝗮𝗻𝘁𝗲𝗻𝗶𝗺𝗶𝗲𝗻𝘁𝗼 ──\n\n"
             "mi memoria se encuentra apagada, por favor, arroba a "
             "@vampirdollie y pídele que la active, de lo contrario "
             "ningún juego servirá. (‌‌⸝⸝´꒳`⸝⸝)‌‌"

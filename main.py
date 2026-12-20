@@ -3,6 +3,7 @@ import logging
 import random
 import asyncio
 import json
+import tornado.web
 import psycopg2
 import psycopg2.extras
 
@@ -4747,26 +4748,14 @@ async def post_init(app: Application):
 
     # Restaurar partida de mesa
     if await restaurar_partida():
-
-        logger.info(
-            "✅ Partida de mesa restaurada correctamente"
-        )
-
+        logger.info("✅ Partida de mesa restaurada correctamente")
     else:
-
-        logger.info(
-            "ℹ️ No hay partida de mesa activa para restaurar"
-        )
+        logger.info("ℹ️ No hay partida de mesa activa para restaurar")
 
     # Restaurar SILLAS
     if await restaurar_partida_sillas():
+        logger.info("✅ Partida de SILLAS restaurada correctamente")
 
-        logger.info(
-            "✅ Partida de SILLAS restaurada correctamente"
-        )
-
-        # Si la partida estaba en plena ronda cuando
-        # Render se reinició, volvemos a ejecutar la ronda.
         if sillas["fase"] in [
             "jugando",
             "iniciando",
@@ -4775,63 +4764,63 @@ async def post_init(app: Application):
             "respondiendo",
             "preparando"
         ]:
-
             sillas["fase"] = "preparando"
 
             try:
-
                 conn = _get_conn()
                 cur = conn.cursor()
-
                 cur.execute("""
                     UPDATE partidas_sillas
                     SET fase = 'preparando'
                     WHERE id = %s
-                """, (
-                    sillas["id"],
-                ))
-
+                """, (sillas["id"],))
                 conn.commit()
-
                 cur.close()
                 conn.close()
-
             except Exception as e:
-
-                logger.exception(
-                    f"ERROR PREPARANDO RESTAURACIÓN SILLAS: {e}"
-                )
+                logger.exception(f"ERROR PREPARANDO RESTAURACIÓN SILLAS: {e}")
 
             app.create_task(
-                ejecutar_ronda_sillas(
-                    ContextTypes.DEFAULT_TYPE
-                )
+                ejecutar_ronda_sillas(ContextTypes.DEFAULT_TYPE)
             )
-
     else:
+        logger.info("ℹ️ No hay partida de SILLAS activa para restaurar")
 
-        logger.info(
-            "ℹ️ No hay partida de SILLAS activa para restaurar"
-        )
 
 # =========================================================
-# WEBHOOK
+# WEBHOOK Y RUTA HEALTH PARA CRON-JOB
 # =========================================================
 
 if not TOKEN:
-    raise ValueError(
-        "No se encontró TELEGRAM_TOKEN en las variables de entorno."
-    )
+    raise ValueError("No se encontró TELEGRAM_TOKEN en las variables de entorno.")
 
 if not WEBHOOK_URL:
-    raise ValueError(
-        "No se encontró WEBHOOK_URL en las variables de entorno."
-    )
+    raise ValueError("No se encontró WEBHOOK_URL en las variables de entorno.")
 
+class HealthHandler(tornado.web.RequestHandler):
+    def get(self):
+        self.write("OK")
 
-app.run_webhook(
-    listen="0.0.0.0",
-    port=PORT,
-    url_path=TOKEN,
-    webhook_url=f"{WEBHOOK_URL}/{TOKEN}"
-)
+class WebhookHandler(tornado.web.RequestHandler):
+    async def post(self):
+        data = json.loads(self.request.body.decode("utf-8"))
+        update = Update.de_json(data, app.bot)
+        await app.process_update(update)
+        self.write("OK")
+
+async def iniciar_servidor():
+    await app.initialize()
+    await post_init(app)
+    await app.start()
+    await app.bot.set_webhook(url=f"{WEBHOOK_URL.rstrip('/')}/{TOKEN}")
+
+    servidor = tornado.web.Application([
+        (r"/health", HealthHandler),
+        (rf"/{TOKEN}", WebhookHandler),
+    ])
+    servidor.listen(PORT, address="0.0.0.0")
+    logger.info(f"Servidor escuchando en puerto {PORT}...")
+    await asyncio.Event().wait()
+
+if __name__ == "__main__":
+    asyncio.run(iniciar_servidor())

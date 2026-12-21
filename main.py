@@ -112,13 +112,27 @@ Reglas obligatorias de estilo:
    - Para cara de fastidio, sarcasmo o "¿en serio preguntas eso?": [sticker:fastidiado]
 """
 
+MI_USER_ID = 7943521525
+
 def chat_autorizado(update: Update) -> bool:
     chat = update.effective_chat
-    if not chat:
+    user = update.effective_user
+    if not chat or not user:
         return False
+
+    # En grupos: solo los grupos permitidos
     if chat.type in ("group", "supergroup"):
         return chat.id in GRUPOS_PERMITIDOS
-    return chat.type == "private"
+
+    # En privado: siempre tú, o cualquier admin que esté configurando /reflejos
+    if chat.type == "private":
+        if user.id == MI_USER_ID:
+            return True
+        if reflejos.get("fase") == "esperando_emojis" and reflejos.get("admin_id") == user.id:
+            return True
+        return False
+
+    return False
 
 async def llamar_gemini_con_respaldo(contents, config=None):
     ultimo_error = None

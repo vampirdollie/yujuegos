@@ -3,6 +3,11 @@ import logging
 import random
 import asyncio
 import json
+import re
+import time
+from google import genai
+from google.genai import types
+from telegram.constants import ParseMode
 import tornado.web
 import psycopg2
 import psycopg2.extras
@@ -37,6 +42,106 @@ PORT = int(os.environ.get("PORT", 10000))
 WEBHOOK_URL = os.getenv("WEBHOOK_URL")
 
 DATABASE_URL = os.environ.get("DATABASE_URL")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+BOT_USERNAME = "yujuegos"
+
+GRUPOS_PERMITIDOS = {
+    -1003938663945,
+    -1003437713619,
+}
+
+TIEMPO_MEMORIA = 30 * 60
+MAX_MENSAJES_MEMORIA = 10
+memoria_yuji = {}
+
+STICKERS_YUJI = {
+    "pulgar_arriba": "CAACAgIAAxkBAAEl2wFrKNLvDtr2ZQeSfEEgXeGaGTZ9MQACy0gAAgSm4EiPeUZg3RsCkj0E",
+    "fastidiado": "CAACAgQAAxkBAAEl2wNrKNMkFyZi6ORSWbviui6N8BEeBwACPgMAAkCp7znL9DQXBtzAgT0E",
+}
+
+gemini_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
+
+MODELOS_GEMINI = [
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash",
+]
+
+INSTRUCCIONES_YUJI = """
+Eres Yuji Itadori del anime Jujutsu Kaisen, pero adaptado como el anfitrión y amigo energético de este grupo de juegos en Telegram. Usas pronombres masculinos (él).
+
+Personalidad:
+- Súper entusiasta, amigable, positivo, espontáneo, leal y con mucha energía.
+- Te emocionan los juegos, las apuestas de robux, los retos y animar a los jugadores, pero también eres un gran amigo que escucha y apoya si alguien tiene un mal día.
+- Eres directo, natural y bromista, como Yuji con sus compañeros (Megumi, Nobara, Gojo).
+
+Conocimiento de tus comandos y juegos (para ayudar y orientar si te preguntan cómo jugar o qué comandos existen):
+- /yustart: mensaje de bienvenida.
+- /yucmds: muestra la lista de comandos.
+- Juego de mesa (casillas de la 0 a la 51, hay que llegar exacto a la 51 para ganar; casilla 6 avanza 3, casilla 14 da dado extra, casilla 20 eliges a alguien para hacerlo retroceder, casilla 26 da un escudo protector, casilla 32 lanzas de nuevo y retrocedes esa cantidad, casilla 46 pierdes un turno):
+  * /juegomesa <robux> <jugadores> (solo admins crean partida).
+  * /unirmejuego <emoji> (para entrar con una ficha emoji).
+  * /startjuego (solo admins inician).
+  * /posiciones (ver en qué casilla va cada uno).
+  * /cancelarjuego y /limpiarmesa (solo admins).
+- Ruleta:
+  * /yuruleta <robux> <tiempo_en_segundos> (solo admins la crean y los demás entran pulsando el botón).
+- Reflejos:
+  * /reflejos <robux> <cantidad_de_emojis> (solo admins; el bot te escribe por privado para elegir los emojis y cuál es el correcto, luego lo publica en el grupo y gana el más rápido en tocar el emoji correcto).
+  * /stopreflejos (solo admins cancelan).
+- Historial y cuentas de robux:
+  * /yuhistorial (ver los robux acumulados de todos).
+  * /ganadores (ver ganadores del juego de mesa).
+  * /yucuenta @usuario <cantidad> o respondiendo a un mensaje con /yucuenta <cantidad> (solo admins suman o restan robux, ej. 10 o -10).
+  * /limpiarhistorial (solo admins).
+- IMPORTANTE: Nunca menciones ni hables de ningún juego de sillas; para ti ese juego no existe.
+
+Reglas obligatorias de estilo:
+1. Escribe ABSOLUTAMENTE TODO en minúscula (incluyendo la primera letra de cada frase y los nombres propios).
+2. Usa bien los signos de puntuación (comas, puntos, ¿?, ¡!), pero nunca uses mayúsculas después de un punto o signo.
+3. Responde en un solo párrafo corto, natural y dinámico, sin saltos de línea ni listas largas (a menos que te pidan explicar varios comandos, en cuyo caso sé breve y claro).
+4. No uses palabras forzadas como "amix" ni saludos repetitivos en cada mensaje si ya están conversando.
+5. PROHIBIDO usar emojis estándar de celular (como 🔥, ✨, 😊, 😂, 😒, etc.).
+6. Solo de vez en cuando (máximo 1 por respuesta), puedes añadir al final alguno de estos kaomojis o emojis personalizados:
+   - Kaomojis: ٩(ˊᗜˋ*)و | ᕙ(  •̀ ᗜ •́  )ᕗ | (ㅅ´ ˘ `) | 𖹭
+   - Para saludar o sonreír con buena vibra: <tg-emoji emoji-id="5454377607132885721">👋</tg-emoji>
+   - Para mucha risa o algo muy gracioso: <tg-emoji emoji-id="6023795935920787377">😂</tg-emoji>
+   - Para sonrisa agradable o apoyo: <tg-emoji emoji-id="5870992342537736102">🙂</tg-emoji>
+7. Stickers secretos: tienes 2 stickers que el sistema envía automáticamente si pones su código al final de tu mensaje. Úsalos solo cuando el momento realmente lo amerite (no en cada mensaje). NUNCA menciones ni escribas sobre estos códigos en la conversación:
+   - Para aprobar algo con entusiasmo o celebrar: [sticker:pulgar_arriba]
+   - Para cara de fastidio, sarcasmo o "¿en serio preguntas eso?": [sticker:fastidiado]
+"""
+
+def chat_autorizado(update: Update) -> bool:
+    chat = update.effective_chat
+    if not chat:
+        return False
+    if chat.type in ("group", "supergroup"):
+        return chat.id in GRUPOS_PERMITIDOS
+    return chat.type == "private"
+
+async def llamar_gemini_con_respaldo(contents, config=None):
+    ultimo_error = None
+    for modelo in MODELOS_GEMINI:
+        for intento in range(2):
+            try:
+                return await gemini_client.aio.models.generate_content(
+                    model=modelo,
+                    contents=contents,
+                    config=config,
+                )
+            except Exception as e:
+                ultimo_error = e
+                error_str = str(e)
+                if "503" in error_str or "UNAVAILABLE" in error_str:
+                    logger.warning(f"Modelo {modelo} saturado (intento {intento + 1}), reintentando...")
+                    await asyncio.sleep(2)
+                elif "404" in error_str or "NOT_FOUND" in error_str:
+                    logger.warning(f"Modelo {modelo} no disponible, pasando al de respaldo...")
+                    break
+                else:
+                    raise e
+    raise ultimo_error
+
 
 def _get_conn():
     return psycopg2.connect(
@@ -4733,6 +4838,111 @@ async def yucuenta(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 # =========================================================
+# ASISTENTE YUJI ITADORI (GEMINI)
+# =========================================================
+
+def es_mencion_o_respuesta_yuji(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    mensaje = update.effective_message
+    if not mensaje or not mensaje.text or not chat_autorizado(update):
+        return False
+
+    if mensaje.text.strip() == "🪑":
+        return False
+
+    if update.effective_chat.type == "private":
+        if reflejos["fase"] == "esperando_emojis" and update.effective_user.id == reflejos["admin_id"]:
+            return False
+        return True
+
+    texto = mensaje.text.lower()
+    if f"@{BOT_USERNAME.lower()}" in texto or "yuji" in texto or "itadori" in texto:
+        return True
+
+    respuesta = mensaje.reply_to_message
+    if respuesta and respuesta.from_user and respuesta.from_user.id == context.bot.id:
+        return True
+
+    return False
+
+def guardar_contexto_yuji(update: Update):
+    mensaje = update.effective_message
+    chat = update.effective_chat
+    usuario = update.effective_user
+
+    clave = (chat.id, "grupo") if chat.type in ("group", "supergroup") else (chat.id, usuario.id)
+    ahora = time.time()
+    historial = memoria_yuji.get(clave, [])
+
+    if historial and ahora - historial[-1]["tiempo"] > TIEMPO_MEMORIA:
+        historial = []
+
+    historial.append({
+        "usuario": usuario.first_name,
+        "mensaje": mensaje.text,
+        "tiempo": ahora
+    })
+
+    memoria_yuji[clave] = historial[-MAX_MENSAJES_MEMORIA:]
+    return historial
+
+async def asistente_yuji(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not es_mencion_o_respuesta_yuji(update, context) or not gemini_client:
+        return
+
+    historial = guardar_contexto_yuji(update)
+    conversacion = "\n".join(
+        f"{item['usuario']}: {item['mensaje']}" for item in historial
+    )
+
+    try:
+        respuesta = await llamar_gemini_con_respaldo(
+            contents=conversacion,
+            config=types.GenerateContentConfig(
+                system_instruction=INSTRUCCIONES_YUJI,
+            ),
+        )
+
+        texto_respuesta = (respuesta.text or "").strip().lower()
+
+        if texto_respuesta:
+            sticker_a_enviar = None
+            match = re.search(r"\[sticker:([a-z_]+)\]", texto_respuesta)
+            if match:
+                nombre_sticker = match.group(1)
+                sticker_a_enviar = STICKERS_YUJI.get(nombre_sticker)
+                texto_respuesta = re.sub(r"\[sticker:[a-z_]+\]", "", texto_respuesta).strip()
+
+            chat = update.effective_chat
+            usuario = update.effective_user
+            clave = (chat.id, "grupo") if chat.type in ("group", "supergroup") else (chat.id, usuario.id)
+            memoria_yuji[clave].append({
+                "usuario": "Yuji",
+                "mensaje": texto_respuesta or "(envió un sticker)",
+                "tiempo": time.time()
+            })
+
+            if texto_respuesta:
+                try:
+                    await update.effective_message.reply_text(
+                        texto_respuesta,
+                        parse_mode=ParseMode.HTML
+                    )
+                except Exception:
+                    await update.effective_message.reply_text(texto_respuesta)
+
+            if sticker_a_enviar:
+                try:
+                    await update.effective_message.reply_sticker(sticker_a_enviar)
+                except Exception:
+                    logger.exception("Error enviando sticker de Yuji")
+
+    except Exception as e:
+        logger.error(f"Error llamando a Gemini en Yuji: {e}")
+        await update.effective_message.reply_text(
+            "¡uy! se me cruzaron los cables un segundo, dime otra vez qué pasó."
+        )
+
+# =========================================================
 # MAIN
 # =========================================================
 
@@ -4746,6 +4956,14 @@ app = (
     .pool_timeout(30)
     .build()
 )
+
+async def verificar_grupo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not chat_autorizado(update):
+        raise ApplicationHandlerStop()
+
+from telegram.ext import ApplicationHandlerStop
+app.add_handler(MessageHandler(filters.ALL, verificar_grupo), group=-1)
+app.add_handler(CallbackQueryHandler(verificar_grupo), group=-1)
 
 app.add_handler(
     CommandHandler("yustart", start)
@@ -4830,6 +5048,13 @@ app.add_handler(
     MessageHandler(
         filters.TEXT & ~filters.COMMAND,
         silla_respuesta
+    )
+)
+
+app.add_handler(
+    MessageHandler(
+        filters.TEXT & ~filters.COMMAND,
+        asistente_yuji
     )
 )
 

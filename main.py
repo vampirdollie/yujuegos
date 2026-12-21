@@ -4593,6 +4593,145 @@ async def limpiarhistorial(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 # =========================================================
+# /YUCUENTA (SUMAR Y RESTAR ROBUX)
+# =========================================================
+
+async def yucuenta(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.type == "private":
+        await update.message.reply_text(
+            "este comando solo puede utilizarse en un grupo."
+        )
+        return
+
+    if not await es_admin(update, update.effective_user.id):
+        await update.message.reply_text(
+            "solo los administradores pueden modificar robux. ૮₍｡•̀ ﻌ •́｡₎ა"
+        )
+        return
+
+    user_id = None
+    nombre = None
+    username = None
+    cantidad_str = None
+
+    # Caso 1: Respondiendo al mensaje del usuario -> /yucuenta 10 o /yucuenta -10
+    if update.message.reply_to_message and len(context.args) == 1:
+        objetivo = update.message.reply_to_message.from_user
+        user_id = objetivo.id
+        nombre = objetivo.full_name
+        username = objetivo.username
+        cantidad_str = context.args[0]
+
+    # Caso 2: Mencionando con @usuario -> /yucuenta @usuario 10 o /yucuenta @usuario -10
+    elif len(context.args) == 2 and context.args[0].startswith("@"):
+        username_buscado = context.args[0].lstrip("@")
+        cantidad_str = context.args[1]
+
+        conn = None
+        cur = None
+        try:
+            conn = _get_conn()
+            cur = conn.cursor()
+            # Busca el usuario en historial_robux, jugadores o jugadores_sillas
+            cur.execute("""
+                SELECT user_id, nombre, username FROM (
+                    SELECT user_id, nombre, username, id FROM historial_robux WHERE LOWER(username) = LOWER(%s)
+                    UNION ALL
+                    SELECT user_id, nombre, username, id FROM jugadores WHERE LOWER(username) = LOWER(%s)
+                    UNION ALL
+                    SELECT user_id, nombre, username, id FROM jugadores_sillas WHERE LOWER(username) = LOWER(%s)
+                ) AS registros
+                ORDER BY id DESC
+                LIMIT 1
+            """, (username_buscado, username_buscado, username_buscado))
+            fila = cur.fetchone()
+
+            if not fila:
+                await update.message.reply_text(
+                    f"no tengo registrado a @{username_buscado} todavía.\n\n"
+                    f"responde directamente a un mensaje suyo con:\n"
+                    f"/yucuenta {cantidad_str}"
+                )
+                return
+
+            user_id, nombre, username = fila
+        finally:
+            if cur:
+                cur.close()
+            if conn:
+                conn.close()
+    else:
+        await update.message.reply_text(
+            "uso correcto:\n"
+            "• /yucuenta @usuario 10\n"
+            "• /yucuenta @usuario -10\n"
+            "• o responde a un mensaje con: /yucuenta 10 (o -10)"
+        )
+        return
+
+    # Validar que sea un número entero distinto de cero
+    try:
+        cantidad = int(cantidad_str)
+    except ValueError:
+        await update.message.reply_text(
+            "debes colocar una cantidad válida (ejemplo: 10 o -10)."
+        )
+        return
+
+    if cantidad == 0:
+        await update.message.reply_text("la cantidad no puede ser 0.")
+        return
+
+    # Guardar en Supabase
+    conn = None
+    cur = None
+    try:
+        conn = _get_conn()
+        cur = conn.cursor()
+        cur.execute("""
+            INSERT INTO historial_robux (
+                user_id,
+                nombre,
+                username,
+                premio,
+                origen,
+                juego
+            )
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (
+            user_id,
+            nombre,
+            username,
+            cantidad,
+            "yujuegos",
+            "ajuste"
+        ))
+        conn.commit()
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        logger.error(f"ERROR en yucuenta: {e}")
+        await update.message.reply_text(
+            "mh, ocurrió un error al actualizar los robux."
+        )
+        return
+    finally:
+        if cur:
+            cur.close()
+        if conn:
+            conn.close()
+
+    mencion = f"@{username}" if username else nombre
+    if cantidad > 0:
+        await update.message.reply_text(
+            f"¡hecho! se sumaron {cantidad} robux a {mencion}. 𖹭"
+        )
+    else:
+        await update.message.reply_text(
+            f"¡hecho! se restaron {abs(cantidad)} robux a {mencion}."
+        )
+
+# =========================================================
 # MAIN
 # =========================================================
 
@@ -4661,6 +4800,10 @@ app.add_handler(
 
 app.add_handler(
     CommandHandler("limpiarhistorial", limpiarhistorial)
+)
+
+app.add_handler(
+    CommandHandler("yucuenta", yucuenta)
 )
 
 app.add_handler(

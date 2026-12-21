@@ -904,6 +904,7 @@ async def cmds(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/stopreflejos → cancelar el juego de reflejos\n\n"
 
         "୭ㅤ𝆬ㅤ🗒️ㅤִㅤ❜ㅤ ᛬  +  @Jamaswiwibot\n\n"
+        "/yucuenta → sumar o restar robux\n"
         "/yuhistorial → ver ganancias acumuladas\n"
         "/ganadores → ver ganadores del juego de mesa\n"
         "/limpiarhistorial → borrar el historial\n"

@@ -125,11 +125,11 @@ def chat_autorizado(update: Update) -> bool:
     if chat.type in ("group", "supergroup"):
         return chat.id in GRUPOS_PERMITIDOS
 
-    # En privado: siempre tú, o cualquier admin que esté configurando /reflejos
+    # En privado: siempre tú, o cualquier admin configurando /reflejos
     if chat.type == "private":
         if user.id == MI_USER_ID:
             return True
-        if reflejos.get("fase") == "esperando_emojis" and reflejos.get("admin_id") == user.id:
+        if reflejos.get("fase") in ("esperando_emojis", "elegir_correcto") and reflejos.get("admin_id") == user.id:
             return True
         return False
 

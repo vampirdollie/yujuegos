@@ -5055,7 +5055,8 @@ app.add_handler(
     MessageHandler(
         filters.TEXT & ~filters.COMMAND,
         asistente_yuji
-    )
+    ),
+    group=1
 )
 
 app.add_handler(

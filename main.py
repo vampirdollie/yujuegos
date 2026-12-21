@@ -4865,8 +4865,11 @@ def es_mencion_o_respuesta_yuji(update: Update, context: ContextTypes.DEFAULT_TY
     if mensaje.text.strip() == "🪑":
         return False
 
+    # En privado, solo responde si eres tú y no estás configurando /reflejos
     if update.effective_chat.type == "private":
-        if reflejos["fase"] == "esperando_emojis" and update.effective_user.id == reflejos["admin_id"]:
+        if update.effective_user.id != MI_USER_ID:
+            return False
+        if reflejos["fase"] in ("esperando_emojis", "elegir_correcto"):
             return False
         return True
 

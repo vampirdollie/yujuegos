@@ -4826,7 +4826,7 @@ async def yucuenta(update: Update, context: ContextTypes.DEFAULT_TYPE):
             username,
             cantidad,
             "yujuegos",
-            "ajuste"
+            "cuenta"
         ))
         conn.commit()
     except Exception as e:
